@@ -1,0 +1,25 @@
+# Conda environment for post-processing dolphin output into one point file.
+#
+# Create it with:  mamba env create -f environment.yaml
+#
+# This is separate from the compass-dolphin environment on purpose: COMPASS pins
+# numpy to 1.x there, which also pins rasterio to 1.4 and pyarrow to 21 or older.
+# Post-processing only reads GeoTIFFs, so it can use current versions.
+name: dolphin-postprocessing
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy>=2
+  # Version 1.5 is the first that reads Float16 GeoTIFFs. Dolphin writes temporal
+  # coherence, CRLB and correlation rasters as Float16.
+  - rasterio>=1.5
+  - pyproj>=3.6
+  - shapely>=2
+  # Writes the GeoParquet file.
+  - pyarrow>=17
+  # Reads the GeoParquet file in the tests and for your own analysis.
+  - geopandas>=1.0
+
+  # Tests for this project.
+  - pytest
