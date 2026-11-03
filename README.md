@@ -50,6 +50,52 @@ python run_postprocessing.py --dolphin-dir <dir> --exclude displacement_std pers
 
 Read the result in Python with `geopandas.read_parquet(path)`, or open it in QGIS.
 
+## Run with Docker
+
+The image contains the conda environment and the code. Its entry point is
+`run_postprocessing.py`, so options go straight after the image name. It is
+published to the GitHub Container Registry by
+`.github/workflows/docker.yml` (see below), or you can build it yourself:
+
+```bash
+docker build -t dolphin-postprocessing .
+```
+
+The container only sees folders you mount into it with `-v host_path:container_path`.
+Mount the folder that **contains** the dolphin directory, so a `geometry/` folder
+next to it (sweets layout) is found too:
+
+```bash
+docker run --rm \
+  --user "$(id -u):$(id -g)" \
+  -v ~/projects/ADUCAT/data/COMPASS-dolphin-test/ASC_073:/data \
+  ghcr.io/lukas-scharf-plus/dolphin_postprocessing:latest \
+  --dolphin-dir /data/dolphin
+```
+
+`--user` runs the container as you, so the output file belongs to you and the
+container may write into your folder. Replace the image name with
+`dolphin-postprocessing` to use a locally built image.
+
+Run the tests inside the image:
+
+```bash
+docker run --rm --entrypoint /usr/local/bin/_entrypoint.sh \
+  dolphin-postprocessing python -m pytest /app/tests
+```
+
+### Publishing the image
+
+On every push to `main`, GitHub Actions builds the image, runs the tests in it,
+and pushes it to `ghcr.io/lukas-scharf-plus/dolphin_postprocessing` with the tags `latest`
+and `sha-<commit>`. Pushing a git tag like `v1.0.0` also publishes `1.0.0` and
+`1.0`. Pull requests are built and tested but not published. No secrets need to
+be set up: the workflow uses the repository's built-in `GITHUB_TOKEN`.
+
+New images on ghcr.io are private. To let others pull without logging in, open
+the package on GitHub (your profile → Packages) → Package settings → change
+visibility to public.
+
 ## How to run the tests
 
 ```bash
@@ -141,11 +187,27 @@ $$
 \tau_i = \frac{D_i - \text{2000-01-01}}{365.25\ \text{days}} \qquad\text{(calendar time, used for the seasonal term)}
 $$
 
+Both are "time in years", only measured from different starting points:
+
+- $t$ starts at **the first acquisition of the run**. With this choice, $a_0$ is
+  the displacement at the first date. It also keeps the numbers small, which
+  keeps the $t^2$ and $t^3$ terms numerically well behaved.
+- $\tau$ starts at **a fixed calendar date** (1 January 2000). Only the fraction
+  after the decimal point matters for $\cos(2\pi\tau)$ and $\sin(2\pi\tau)$, and
+  that fraction is how far into the calendar year the date lies (0.0 = 1 January,
+  0.5 ≈ 1 July). So the seasonal peak is a real day of the year that you can
+  compare between runs. If $t$ were used here, "peak at 0.3" would mean 0.3
+  years after whichever date the run happened to start.
+
+Example: a run starts on 2021-03-15. For the acquisition on 2022-07-01,
+$t = 473 / 365.25 = 1.295$ (1.3 years into the run) and
+$\tau = 8217 / 365.25 = 22.497$ (22 years after 2000, about halfway through the year).
+
 The seasonal term is an annual oscillation:
 
 $$
 S(\tau) = c\,\cos(2\pi\tau) + s\,\sin(2\pi\tau) = A\,\cos\!\big(2\pi(\tau - \tau_\text{peak})\big),
-\qquad A = \sqrt{c^2 + s^2},\quad \tau_\text{peak} = \frac{\operatorname{atan2}(s, c)}{2\pi}
+\qquad A = \sqrt{c^2 + s^2},\quad \tau_\text{peak} = \frac{\mathrm{atan2}(s, c)}{2\pi}
 $$
 
 The sine/cosine form keeps the model linear in its unknowns, so least squares
@@ -261,4 +323,6 @@ Limits:
 - `postprocessing/export.py`: block loop and GeoParquet writer.
 - `tests/`: automated tests. `conftest.py` builds a small synthetic dolphin run.
 - `environment.yaml`: conda environment definition.
+- `Dockerfile`, `.dockerignore`: container image built from `environment.yaml`.
+- `.github/workflows/docker.yml`: builds, tests and publishes the image to ghcr.io.
 - `CLAUDE.md`: working instructions for Claude Code.
