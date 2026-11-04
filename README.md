@@ -92,9 +92,13 @@ and `sha-<commit>`. Pushing a git tag like `v1.0.0` also publishes `1.0.0` and
 `1.0`. Pull requests are built and tested but not published. No secrets need to
 be set up: the workflow uses the repository's built-in `GITHUB_TOKEN`.
 
-New images on ghcr.io are private. To let others pull without logging in, open
-the package on GitHub (your profile → Packages) → Package settings → change
-visibility to public.
+The image is linked to this repository and is public like it, so anyone (including
+Argo or Kubernetes) can pull it without logging in. Its visibility can be changed
+under your GitHub profile → Packages → Package settings.
+
+For reproducible runs (e.g. in Argo), use the `sha-<commit>` or version tag
+instead of `latest`: `latest` changes on every push, and cluster nodes may cache
+an older one.
 
 ## How to run the tests
 
