@@ -227,7 +227,11 @@ def _available_attributes(
     return available
 
 
-def _build_schema(attributes: list[Attribute], crs: rasterio.crs.CRS) -> pa.Schema:
+def _build_schema(
+    attributes: list[Attribute],
+    crs: rasterio.crs.CRS,
+    file_metadata: dict[str, str] | None = None,
+) -> pa.Schema:
     """Build the Parquet schema, including units and the GeoParquet metadata.
 
     Parameters
@@ -236,6 +240,8 @@ def _build_schema(attributes: list[Attribute], crs: rasterio.crs.CRS) -> pa.Sche
         The columns to write, without the geometry.
     crs : rasterio.crs.CRS
         CRS of the point coordinates.
+    file_metadata : dict[str, str], optional
+        Extra file-level entries, e.g. the processing metadata as JSON text.
 
     Returns
     -------
@@ -263,7 +269,7 @@ def _build_schema(attributes: list[Attribute], crs: rasterio.crs.CRS) -> pa.Sche
             }
         },
     }
-    return pa.schema(fields, metadata={"geo": json.dumps(geo_metadata)})
+    return pa.schema(fields, metadata={**(file_metadata or {}), "geo": json.dumps(geo_metadata)})
 
 
 def _to_arrow_array(values: np.ndarray, data_type: pa.DataType) -> pa.Array:
@@ -409,6 +415,7 @@ def export_points(
     excluded: list[str] | None = None,
     block_size: int = DEFAULT_BLOCK_SIZE,
     overwrite: bool = False,
+    file_metadata: dict[str, str] | None = None,
 ) -> int:
     """Write every valid pixel of dolphin's output as a point to GeoParquet.
 
@@ -426,6 +433,9 @@ def export_points(
         Rows and columns read at a time.
     overwrite : bool, optional
         Replace ``output_file`` if it exists.
+    file_metadata : dict[str, str], optional
+        Extra file-level metadata entries (key -> text), stored next to the
+        GeoParquet ``geo`` entry.
 
     Returns
     -------
@@ -461,7 +471,7 @@ def export_points(
         with ExitStack() as stack:
             rasters = _OpenRasters(stack, outputs, names, groups)
             velocity = rasters.velocity
-            schema = _build_schema(attributes, velocity.crs)
+            schema = _build_schema(attributes, velocity.crs, file_metadata)
             to_wgs84 = Transformer.from_crs(
                 CRS.from_wkt(velocity.crs.to_wkt()), WGS84, always_xy=True
             )

@@ -27,16 +27,26 @@ CRLB and correlation rasters as Float16.
 ## How to run
 
 ```bash
-python run_postprocessing.py --dolphin-dir ~/projects/ADUCAT/data/COMPASS-dolphin-test/ASC_073/dolphin
+python run_postprocessing.py --dolphin-dir ~/projects/ADUCAT/data/COMPASS-dolphin-test/ASC_073/dolphin --area-name vienna
 ```
 
-This writes `<dolphin-dir>/dolphin_points.parquet`. Options:
+This writes two files into the dolphin directory, named after their content
+(see [Output file name and metadata](#output-file-name-and-metadata)):
+
+```
+S1_ASC_073_IW1-IW2_VV_20220101_20251117_vienna.parquet         the points
+S1_ASC_073_IW1-IW2_VV_20220101_20251117_vienna.metadata.json   readable copy of the metadata
+```
+
+Options:
 
 | Option | Meaning |
 | --- | --- |
 | `--dolphin-dir` | dolphin's work directory (contains `timeseries/`, `interferograms/`) |
 | `--geometry-dir` | Stitched static layers. Default: `<dolphin-dir>/geometry`, else `geometry/` next to it (sweets layout) |
-| `--output` | Output file |
+| `--output-dir` | Folder for the output, which is named automatically. Default: `--dolphin-dir` |
+| `--output` | Output file, if you want to choose the name yourself (instead of `--output-dir`) |
+| `--area-name` | Name of the area, e.g. `vienna`. Added to the file name and metadata. Spaces and special characters become `-` |
 | `--exclude NAME ...` | Groups or columns to leave out (see below) |
 | `--wavelength` | Radar wavelength in m, default Sentinel-1 |
 | `--block-size` | Raster rows/columns read at a time (default 512). Smaller uses less memory |
@@ -70,11 +80,16 @@ docker run --rm \
   --user "$(id -u):$(id -g)" \
   -v ~/projects/ADUCAT/data/COMPASS-dolphin-test/ASC_073:/data \
   ghcr.io/lukas-scharf-plus/dolphin_postprocessing:latest \
-  --dolphin-dir /data/dolphin
+  --dolphin-dir /data/dolphin --area-name vienna
 ```
 
 `--user` runs the container as you, so the output file belongs to you and the
-container may write into your folder. Replace the image name with
+container may write into your folder. dolphin's config lists the GSLC files by
+their paths **on your computer**, which the container cannot see, so their
+details (SLCs, orbits, COMPASS versions) are missing from the metadata in this
+example. To include them, also mount the GSLC folder at the same path, e.g.
+`-v ~/projects/ADUCAT/data:/home/lukas/projects/ADUCAT/data`. On Argo this is no
+issue, because all steps use the same `/work` paths. Replace the image name with
 `dolphin-postprocessing` to use a locally built image.
 
 Run the tests inside the image:
@@ -141,6 +156,64 @@ Notes on some columns:
 - **`height`** is in the DEM's vertical reference. In the compass_dolphin_claude
   pipeline, that is the WGS84 ellipsoid.
 
+## Output file name and metadata
+
+### File name
+
+```
+S1_ASC_073_IW1-IW2_VV_20200105_20251229_vienna.parquet
+│  │   │   │       │  │        │        └ --area-name (optional)
+│  │   │   │       │  │        └ last acquisition
+│  │   │   │       │  └ first acquisition
+│  │   │   │       └ polarization
+│  │   │   └ subswaths of the bursts
+│  │   └ track (relative orbit)
+│  └ orbit direction (ASC or DES)
+└ Sentinel-1
+```
+
+The dates are the first and last acquisition **in the data**, not the period you
+asked the download for. A part that cannot be found is left out with a warning:
+the direction is only stored inside the GSLC files, so without them the name is
+e.g. `S1_073_IW1-IW2_VV_...`.
+
+### Metadata
+
+The file stores how it was made, as JSON under the key `insar_processing` in the
+Parquet metadata. The same JSON is written next to it as `<name>.metadata.json`
+for reading by eye; the copy inside the Parquet file is the one that cannot get
+lost. GIS tools ignore it. Read it in Python with:
+
+```python
+import json
+import pyarrow.parquet as pq
+
+metadata = json.loads(pq.read_schema(path).metadata[b"insar_processing"])
+metadata["software"]  # {"dolphin": "0.42.9...", "compass": "0.5.7", "isce3": "0.25.8", ...}
+```
+
+| Section | Content | Source |
+| --- | --- | --- |
+| `product` | sensor, satellites (`S1A`, `S1C`, ...), track, direction, burst IDs, polarization, area name, all dates, reference date | displacement rasters, GSLCs, dolphin config |
+| `software` | versions of dolphin, COMPASS, isce3, s1reader, this code (git commit), Python and the main libraries | `dolphin.log`, GSLCs, the image or git checkout |
+| `inputs` | every SLC with its satellite, orbit file and orbit type (`POEORB`/`RESORB`), count per orbit type, DEM and mask file | GSLCs, dolphin config |
+| `settings` | GSLC posting and EPSG, the **complete dolphin config**, the post-processing options | GSLCs, dolphin config, command line |
+| `run` | processing time (UTC) and every environment variable starting with `INSAR_RUN_` | system clock, environment |
+
+`inputs.orbit_types` shows at a glance whether any date was processed with a
+restituted orbit (`RESORB`), which is less precise than the final `POEORB`.
+
+The SLC and orbit files themselves are **not** needed: their names are read from
+the GSLC files, which COMPASS writes them into. The GSLCs are found through the
+file list in dolphin's config (`dolphin_config_with_gslcs.yaml` from the pipeline,
+or any YAML file in the dolphin directory with a `cslc_file_list`). If the GSLCs
+or the config are missing, for example because only the dolphin directory was
+copied, the affected fields are `null` and a warning is logged; the export
+still runs.
+
+`run` records where a file came from. The Argo workflow sets for example
+`INSAR_RUN_WORKFLOW_NAME`, which appears as `run.workflow_name`.
+
 ## How it works
 
 1. **Find the files** (`postprocessing/dolphin_outputs.py`). Only the displacement
@@ -151,11 +224,14 @@ Notes on some columns:
    `temporal_coherence_average_<span>.tif` (and `shp_counts_average_`,
    `similarity_full_`). The combined file is used if it exists, otherwise the only
    file. Several per-ministack files without a combined file are an error.
-3. **Block loop** (`postprocessing/export.py`). The rasters are read in blocks.
+3. **Collect the metadata** (`postprocessing/metadata.py`) from dolphin's config
+   and log and the GSLC files, and build the file name from it.
+4. **Block loop** (`postprocessing/export.py`). The rasters are read in blocks.
    Every pixel with a valid velocity becomes a point. The time-series model is
    fitted in the same loop, so the time series are read only once.
-4. **Writing.** The file is written to `<output>.partial` and renamed only after
-   success, so a crash never leaves a file that looks complete.
+5. **Writing.** The file is written to `<output>.partial` and renamed only after
+   success, so a crash never leaves a file that looks complete. The metadata is
+   part of the file, and also written as `<name>.metadata.json`.
 
 ### Time-series model (`postprocessing/timeseries_model.py`)
 
@@ -325,7 +401,9 @@ Limits:
 - `postprocessing/attributes.py`: column names, groups, units and `--exclude`.
 - `postprocessing/timeseries_model.py`: EGMS-style least-squares fits.
 - `postprocessing/export.py`: block loop and GeoParquet writer.
-- `tests/`: automated tests. `conftest.py` builds a small synthetic dolphin run.
+- `postprocessing/metadata.py`: processing metadata and the output file name.
+- `tests/`: automated tests. `conftest.py` builds a small synthetic dolphin run,
+  with GSLC files that contain the metadata COMPASS writes.
 - `environment.yaml`: conda environment definition.
 - `Dockerfile`, `.dockerignore`: container image built from `environment.yaml`.
 - `.github/workflows/docker.yml`: builds, tests and publishes the image to ghcr.io.

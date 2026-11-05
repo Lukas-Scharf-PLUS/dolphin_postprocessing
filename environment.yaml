@@ -20,6 +20,10 @@ dependencies:
   - pyarrow>=17
   # Reads the GeoParquet file in the tests and for your own analysis.
   - geopandas>=1.0
+  # Read processing metadata for the output file: h5py from the GSLC (HDF5)
+  # files, pyyaml from dolphin's config.
+  - h5py>=3.6
+  - pyyaml>=6
 
   # Tests for this project.
   - pytest
