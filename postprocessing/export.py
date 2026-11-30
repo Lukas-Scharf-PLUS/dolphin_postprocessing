@@ -25,13 +25,13 @@ from rasterio.windows import Window
 
 from postprocessing.attributes import (
     DISPLACEMENT,
-    DISPLACEMENT_STD,
+    DISPLACEMENT_CRLB,
     MODEL,
     MODEL_COHERENCE,
     MODEL_COLUMNS,
     Attribute,
     displacement_column,
-    displacement_std_column,
+    displacement_crlb_column,
     select_attributes,
 )
 from postprocessing.dolphin_outputs import DolphinOutputs
@@ -214,7 +214,7 @@ def _available_attributes(
             return usable[SINGLE_RASTER_COLUMNS[attribute.name]]
         if attribute.name == "los_up":
             return all(usable[name] for name in LOS_UP_SOURCES)
-        if attribute.group == DISPLACEMENT_STD:
+        if attribute.group == DISPLACEMENT_CRLB:
             return crlb_usable
         return True
 
@@ -318,7 +318,7 @@ class _OpenRasters:
         )
         self.crlb = (
             [open_on_grid(outputs.crlb_files[date]) for date in outputs.displacement_files]
-            if DISPLACEMENT_STD in groups
+            if DISPLACEMENT_CRLB in groups
             else []
         )
 
@@ -388,9 +388,9 @@ def _block_columns(
 
     if rasters.crlb:
         radians_to_mm = wavelength_m / (4 * math.pi) * MM_PER_M
-        columns[displacement_std_column(outputs.reference_date)] = np.zeros(rows.size)
+        columns[displacement_crlb_column(outputs.reference_date)] = np.zeros(rows.size)
         for date, source in zip(outputs.displacement_files, rasters.crlb):
-            columns[displacement_std_column(date)] = (
+            columns[displacement_crlb_column(date)] = (
                 _read_block(source, window)[rows, cols] * radians_to_mm
             )
     return columns

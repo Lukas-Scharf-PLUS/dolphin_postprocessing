@@ -52,10 +52,10 @@ Options:
 | `--block-size` | Raster rows/columns read at a time (default 512). Smaller uses less memory |
 | `--overwrite` | Replace an existing output file |
 
-Example without the per-date standard deviations and the PS columns:
+Example without the per-date CRLB columns and the PS columns:
 
 ```bash
-python run_postprocessing.py --dolphin-dir <dir> --exclude displacement_std persistent_scatterers
+python run_postprocessing.py --dolphin-dir <dir> --exclude displacement_crlb persistent_scatterers
 ```
 
 Read the result in Python with `geopandas.read_parquet(path)`, or open it in QGIS.
@@ -139,7 +139,7 @@ the point geometry (pixel center, in the CRS of dolphin's output) are always wri
 | `model` | `mean_velocity`, `mean_velocity_std`, `acceleration`, `acceleration_std`, `seasonality`, `seasonality_std`, `season_peak_doy`, `season_peak_doy_std`, `rmse` | fitted, see below |
 | `model_coherence` | `model_temporal_coherence` | fitted, see below |
 | `displacement` | `D<YYYYMMDD>` (mm, positive toward the satellite) | `timeseries/<ref>_<date>.tif` |
-| `displacement_std` | `D<YYYYMMDD>_std` (mm) | `interferograms/crlb_<date>.tif` |
+| `displacement_crlb` | `D<YYYYMMDD>_crlb` (mm) | `interferograms/crlb_<date>.tif` |
 
 You can also exclude single columns by name, for example `--exclude similarity`.
 
@@ -150,9 +150,13 @@ Notes on some columns:
 - **`velocity_dolphin`** is a plain linear fit that leaves out the reference date.
   `mean_velocity` includes it (the value is 0 there) and has seasonal terms, so the
   two differ slightly.
-- **`D<date>_std`** comes from dolphin's Cramér-Rao lower bound (CRLB) of the
-  phase: the phase linking uncertainty only. Unwrapping and atmospheric errors are
-  not included. These columns made up 13–20% of the file in the test runs.
+- **`D<date>_crlb`** is dolphin's Cramér-Rao lower bound (CRLB) on the standard
+  deviation of the phase-linked phase, converted to mm. It is not a standard deviation
+  of `D<date>`: it is the lowest uncertainty an ideal estimator could reach, computed
+  from the estimated coherence (which is biased high for few looks), so the actual
+  uncertainty is larger. Unwrapping, reference-point and atmospheric errors are not
+  included. Use it to rank or compare pixels, not as an error bar. These columns made
+  up 13–20% of the file in the test runs.
 - **`height`** is in the DEM's vertical reference. In the compass_dolphin_claude
   pipeline, that is the WGS84 ellipsoid.
 

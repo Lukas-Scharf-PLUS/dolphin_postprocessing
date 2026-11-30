@@ -1,11 +1,12 @@
 """The columns of the point file: names, groups, units and descriptions.
 
 Every column belongs to a group. ``--exclude`` takes group names or single column
-names, so for example ``--exclude displacement_std`` leaves out all per-date
-standard deviations. ``point_id`` and the point geometry are always written.
+names, so for example ``--exclude displacement_crlb`` leaves out all per-date
+CRLB columns. ``point_id`` and the point geometry are always written.
 
 The per-date columns are generated from the acquisition dates:
-``D<YYYYMMDD>`` (displacement) and ``D<YYYYMMDD>_std`` (its standard deviation).
+``D<YYYYMMDD>`` (displacement) and ``D<YYYYMMDD>_crlb`` (Cramér-Rao lower bound
+on its standard deviation).
 """
 
 import datetime
@@ -49,7 +50,7 @@ DOLPHIN_VELOCITY = "dolphin_velocity"
 MODEL = "model"
 MODEL_COHERENCE = "model_coherence"
 DISPLACEMENT = "displacement"
-DISPLACEMENT_STD = "displacement_std"
+DISPLACEMENT_CRLB = "displacement_crlb"
 
 POINT_ID = "point_id"
 
@@ -112,7 +113,7 @@ FIXED_ATTRIBUTES = (
 
 GROUPS = tuple(dict.fromkeys(
     [attribute.group for attribute in FIXED_ATTRIBUTES]
-    + [DISPLACEMENT, DISPLACEMENT_STD]
+    + [DISPLACEMENT, DISPLACEMENT_CRLB]
 ))
 ALWAYS_WRITTEN = {POINT_ID}
 # Columns that need the time-series model fit.
@@ -128,9 +129,9 @@ def displacement_column(date: datetime.date) -> str:
     return f"D{date:%Y%m%d}"
 
 
-def displacement_std_column(date: datetime.date) -> str:
-    """Return the standard deviation column name for a date."""
-    return f"{displacement_column(date)}_std"
+def displacement_crlb_column(date: datetime.date) -> str:
+    """Return the CRLB column name for a date."""
+    return f"{displacement_column(date)}_crlb"
 
 
 def date_attributes(dates: list[datetime.date]) -> list[Attribute]:
@@ -144,7 +145,7 @@ def date_attributes(dates: list[datetime.date]) -> list[Attribute]:
     Returns
     -------
     list[Attribute]
-        All displacement columns, then all standard deviation columns.
+        All displacement columns, then all CRLB columns.
     """
     displacement = [
         Attribute(displacement_column(date), DISPLACEMENT, pa.float32(), "mm",
@@ -153,9 +154,10 @@ def date_attributes(dates: list[datetime.date]) -> list[Attribute]:
         for date in dates
     ]
     std = [
-        Attribute(displacement_std_column(date), DISPLACEMENT_STD, pa.float32(), "mm",
-                  "Displacement standard deviation from dolphin's CRLB. Phase "
-                  "linking only: no unwrapping or atmospheric errors.")
+        Attribute(displacement_crlb_column(date), DISPLACEMENT_CRLB, pa.float32(), "mm",
+                  "Cramér-Rao lower bound on the phase-linking standard deviation, in mm. "
+                  "A lower bound only: the actual uncertainty is larger, and unwrapping, "
+                  "referencing, atmospheric and correction errors are not included.")
         for date in dates
     ]
     return displacement + std

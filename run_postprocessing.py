@@ -9,7 +9,7 @@ Usage:
   python run_postprocessing.py --dolphin-dir <dolphin work directory> --area-name vienna
   python run_postprocessing.py --dolphin-dir <dir> --output-dir <folder>
   python run_postprocessing.py --dolphin-dir <dir> --output <file.parquet>
-  python run_postprocessing.py --dolphin-dir <dir> --exclude displacement_std
+  python run_postprocessing.py --dolphin-dir <dir> --exclude displacement_crlb
 """
 
 import argparse

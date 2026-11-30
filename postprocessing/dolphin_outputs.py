@@ -58,7 +58,7 @@ class DolphinOutputs:
     inversion_residuals, connected_components : Path or None
         Quality of the network inversion and of the unwrapping.
     crlb_files : dict[datetime.date, Path]
-        Phase standard deviation (CRLB) per date. Empty if not written.
+        Cramér-Rao lower bound on the phase standard deviation per date. Empty if not written.
     height, local_incidence_angle, los_east, los_north, layover_shadow_mask : Path or None
         Stitched static layers from the geometry directory.
     """

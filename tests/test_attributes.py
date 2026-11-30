@@ -4,7 +4,7 @@ import pytest
 
 from conftest import DATES
 from postprocessing.attributes import (
-    DISPLACEMENT_STD,
+    DISPLACEMENT_CRLB,
     POINT_ID,
     select_attributes,
 )
@@ -19,12 +19,12 @@ def test_default_includes_every_group():
     names = _names()
     assert "mean_velocity" in names
     assert "D20220113" in names
-    assert "D20220113_std" in names
+    assert "D20220113_crlb" in names
 
 
 def test_excluding_a_group_removes_all_its_columns():
-    names = _names([DISPLACEMENT_STD])
-    assert not [name for name in names if name.endswith("_std") and name.startswith("D")]
+    names = _names([DISPLACEMENT_CRLB])
+    assert not [name for name in names if name.endswith("_crlb") and name.startswith("D")]
     assert "D20220113" in names
 
 

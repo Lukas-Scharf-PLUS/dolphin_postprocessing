@@ -38,7 +38,7 @@ def test_values_are_converted_to_mm(dolphin_dir, tmp_path):
     np.testing.assert_allclose(points.D20220125, 2.0, rtol=1e-6)
     np.testing.assert_allclose(points.velocity_dolphin, 10.0, rtol=1e-6)
     expected_std = 0.1 * WAVELENGTH_M / (4 * np.pi) * 1000
-    np.testing.assert_allclose(points.D20220125_std, expected_std, rtol=1e-3)
+    np.testing.assert_allclose(points.D20220125_crlb, expected_std, rtol=1e-3)
 
 
 def test_point_lies_at_the_pixel_center(dolphin_dir, tmp_path):
@@ -63,8 +63,8 @@ def test_units_are_stored_in_the_file(dolphin_dir, tmp_path):
 
 def test_excluded_and_missing_columns_are_left_out(dolphin_dir, tmp_path, caplog):
     with caplog.at_level(logging.WARNING):
-        _, points = _export(dolphin_dir, tmp_path, excluded=["displacement_std"])
-    assert "D20220125_std" not in points.columns
+        _, points = _export(dolphin_dir, tmp_path, excluded=["displacement_crlb"])
+    assert "D20220125_crlb" not in points.columns
     # The fixture has no unw_inversion_residuals.tif.
     assert "inversion_residual" not in points.columns
     assert "inversion_residual" in caplog.text
